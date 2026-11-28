@@ -1,1 +1,110 @@
-probe
+name: Build ZCode web edition
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag, branch or commit of this repository to build
+        type: string
+        default: v4.0.0
+      skip_tui:
+        description: Skip TUI runtime assets (they cannot run on OpenHarmony)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      CI: "true"
+      HUSKY: "0"
+      TURBO_TELEMETRY_DISABLED: "1"
+      ZCODE_DIST_BASE_URL: https://cdn-zcode.z.ai/zcode/deps/zcode/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'v4.0.0' }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@10.33.2 --activate
+
+      - name: Read version
+        id: meta
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        id: install
+        continue-on-error: true
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies without lifecycle scripts
+        if: steps.install.outcome != 'success'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build agent CLI
+        run: pnpm --filter @zcode/cli... build
+
+      - name: Build server and web client
+        run: |
+          pnpm --filter @zcode/server... build
+          pnpm --filter @zcode/web... build
+
+      - name: Package with the official script
+        id: package_official
+        if: ${{ !inputs.skip_tui }}
+        continue-on-error: true
+        run: pnpm build:zcode --skip-build
+
+      - name: Package without TUI runtime
+        if: steps.package_official.outcome != 'success'
+        env:
+          ZCODE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p dist/zcode-web
+          node --input-type=module <<'EOF'
+          import { chmod, cp, mkdir, writeFile } from "node:fs/promises";
+          import { resolve } from "node:path";
+          import { copyRuntimeNodeModules, patchNodePtyPrebuilds } from "./scripts/zcode-distribution/assets.mjs";
+
+          const version = process.env.ZCODE_VERSION;
+          const packageRoot = resolve("dist/zcode-web/zcode");
+          await mkdir(resolve(packageRoot, "agent"), { recursive: true });
+          await mkdir(resolve(packageRoot, "bin"), { recursive: true });
+          await cp(resolve("packages/web/dist"), resolve(packageRoot, "web"), { recursive: true });
+          await cp(resolve("packages/server/dist"), resolve(packageRoot, "server"), { recursive: true });
+          await cp(resolve("apps/zcode-cli/packages/cli/dist/zcode.cjs"), resolve(packageRoot, "agent/zcode.cjs"));
+          await cp(resolve("apps/zcode-cli/packages/cli/dist/provider"), resolve(packageRoot, "agent/provider"), { recursive: true });
+          await copyRuntimeNodeModules(packageRoot);
+          await patchNodePtyPrebuilds(packageRoot);
+          const runner = resolve(packageRoot, "bin/zcode.mjs");
+          await cp(resolve("scripts/zcode-distribution/runner.mjs"), runner);
+          await chmod(runner, 0o755);
+          await writeFile(resolve(packageRoot, "package.json"), JSON.stringify({ name: "zcode-runtime", private: true, type: "module", version }, null, 2));
+          EOF
+          mkdir -p "dist/zcode-web/releases"
+          tar -czf "dist/zcode-web/releases/zcode-${ZCODE_VERSION}-web.tar.gz" -C dist/zcode-web zcode
+          (cd dist/zcode-web/releases && sha256sum "zcode-${ZCODE_VERSION}-web.tar.gz" > sha256.txt)
+          mkdir -p "dist/zcode/releases/${ZCODE_VERSION}"
+          cp dist/zcode-web/releases/*.tar.gz dist/zcode-web/releases/sha256.txt "dist/zcode/releases/${ZCODE_VERSION}/"
+
+      - name: Summarize
+        run: |
+          find dist/zcode -maxdepth 4 \( -name '*.tar.gz' -o -name 'sha256.txt' -o -name 'latest.json' \) -print -exec ls -la {} \;
+          cat dist/zcode/releases/*/sha256.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zcode-dist
+          path: dist/zcode/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90
