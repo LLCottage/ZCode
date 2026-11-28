@@ -27,7 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: zai-org/ZCode
           ref: ${{ inputs.ref || 'v4.0.0' }}
+          fetch-depth: 1
 
       - uses: actions/setup-node@v4
         with:
