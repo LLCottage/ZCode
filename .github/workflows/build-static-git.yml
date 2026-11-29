@@ -32,7 +32,7 @@ jobs:
             curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
             tar -xzf git.tar.gz
             cd "git-${GIT_VERSION#v}"
-            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_LIBPCRE=1 NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" CURLDIR=/usr CURL_LDFLAGS="-static" > /tmp/build.log 2>&1 || { tail -n 80 /tmp/build.log; exit 1; }
+            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_LIBPCRE=1 NO_REGEX=NeedsStartEnd NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" CURLDIR=/usr CURL_LDFLAGS="-static" > /tmp/build.log 2>&1 || { tail -n 80 /tmp/build.log; exit 1; }
             make install prefix=/out/git-root NO_INSTALL_HARDLINKS=1 > /tmp/install.log 2>&1 || { tail -n 80 /tmp/install.log; exit 1; }
             cd /out
             tar -czf git-static-aarch64.tar.gz git-root
