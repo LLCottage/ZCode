@@ -27,12 +27,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           docker run --rm --platform linux/arm64 -e GIT_VERSION -v "$RUNNER_TEMP/out:/out" alpine:3.20 sh -eu -c '
             set -eu
-            apk add --no-cache build-base zlib-dev zlib-static pcre2-dev pcre2-static curl-dev curl-static nghttp2-dev nghttp2-static ca-certificates curl tar gzip
+            apk add --no-cache build-base zlib-dev zlib-static curl-dev curl-static nghttp2-dev nghttp2-static brotli-dev brotli-static zstd-dev zstd-static ca-certificates curl tar gzip
             cd /tmp
             curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
             tar -xzf git.tar.gz
             cd "git-${GIT_VERSION#v}"
-            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" CURLDIR=/usr > /tmp/build.log 2>&1 || { tail -n 80 /tmp/build.log; exit 1; }
+            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_LIBPCRE=1 NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" CURLDIR=/usr CURL_LDFLAGS="-static" > /tmp/build.log 2>&1 || { tail -n 80 /tmp/build.log; exit 1; }
             make install prefix=/out/git-root NO_INSTALL_HARDLINKS=1 > /tmp/install.log 2>&1 || { tail -n 80 /tmp/install.log; exit 1; }
             cd /out
             tar -czf git-static-aarch64.tar.gz git-root
