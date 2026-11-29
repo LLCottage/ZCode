@@ -27,7 +27,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           docker run --rm --platform linux/arm64 -e GIT_VERSION -v "$RUNNER_TEMP/out:/out" alpine:3.20 sh -eu -c '
             set -eu
-            apk add --no-cache build-base zlib-dev zlib-static curl tar gzip
+            apk add --no-cache build-base zlib-dev zlib-static openssl-dev openssl-libs-static curl tar gzip
             cd /tmp
             curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
             tar -xzf git.tar.gz
@@ -60,7 +60,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           docker run --rm --platform linux/arm64 -e GIT_VERSION -v "$RUNNER_TEMP/out:/out" alpine:3.20 sh -eu -c '
             set -eu
-            apk add --no-cache build-base zlib-dev zlib-static curl-dev curl-static nghttp2-dev nghttp2-static nghttp3-static brotli-dev brotli-static zstd-dev zstd-static openssl-libs-static libidn2-static libpsl-static libunistring-static curl tar gzip
+            apk add --no-cache build-base zlib-dev zlib-static curl-dev curl-static nghttp2-dev nghttp2-static brotli-dev brotli-static zstd-dev zstd-static openssl-libs-static libidn2-static libpsl-static libunistring-static libssh2-dev libssh2-static curl tar gzip
             cd /tmp
             curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
             tar -xzf git.tar.gz
