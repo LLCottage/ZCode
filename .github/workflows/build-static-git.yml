@@ -31,6 +31,7 @@ jobs:
             cd /tmp
             curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
             tar -xzf git.tar.gz
+            mkdir -p /tmp/idnfix && cd /tmp/idnfix && ar x /usr/lib/libidn2.a && for o in ./*.o; do objcopy --redefine-sym error=idn2_gnulib_error --redefine-sym error_at_line=idn2_gnulib_error_at_line --redefine-sym error_message_count=idn2_gnulib_error_message_count --redefine-sym error_one_per_line=idn2_gnulib_error_one_per_line --redefine-sym error_print_progname=idn2_gnulib_error_print_progname "$o"; done && rm -f /usr/lib/libidn2.a && ar rcs /usr/lib/libidn2.a ./*.o
             cd "git-${GIT_VERSION#v}"
             echo "static-libs: $(curl-config --static-libs)"
             cat > config.mak <<EOF
