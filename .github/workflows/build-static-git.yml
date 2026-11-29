@@ -11,39 +11,73 @@ on:
 permissions:
   contents: read
 
+env:
+  GIT_VERSION: ${{ inputs.version || 'v2.47.1' }}
+
 jobs:
-  build:
+  git-nocurl:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Set up QEMU for arm64 containers
-        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
-      - name: Build static git inside an Alpine arm64 container
-        env:
-          GIT_VERSION: ${{ inputs.version || 'v2.47.1' }}
+      - name: Build static git without curl
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           docker run --rm --platform linux/arm64 -e GIT_VERSION -v "$RUNNER_TEMP/out:/out" alpine:3.20 sh -eu -c '
             set -eu
-            apk add --no-cache build-base zlib-dev zlib-static curl-dev curl-static nghttp2-dev nghttp2-static brotli-dev brotli-static zstd-dev zstd-static ca-certificates curl tar gzip
+            apk add --no-cache build-base zlib-dev zlib-static curl tar gzip
             cd /tmp
             curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
             tar -xzf git.tar.gz
             cd "git-${GIT_VERSION#v}"
-            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_LIBPCRE=1 NO_REGEX=NeedsStartEnd NO_EXPAT=1 NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" CURLDIR=/usr CURL_LDFLAGS="-static" > /tmp/build.log 2>&1 || { tail -n 80 /tmp/build.log; exit 1; }
-            make install prefix=/out/git-root NO_INSTALL_HARDLINKS=1 > /tmp/install.log 2>&1 || { tail -n 80 /tmp/install.log; exit 1; }
+            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_CURL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_LIBPCRE=1 NO_REGEX=NeedsStartEnd NO_EXPAT=1 NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" > /tmp/build.log 2>&1 || { grep -n "error" /tmp/build.log | tail -n 40; tail -n 20 /tmp/build.log; exit 1; }
+            make install prefix=/out/git-root NO_INSTALL_HARDLINKS=1 > /tmp/install.log 2>&1 || { tail -n 40 /tmp/install.log; exit 1; }
             cd /out
             tar -czf git-static-aarch64.tar.gz git-root
             rm -rf git-root
             ls -la /out
           '
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: git-static-aarch64
           path: ${{ runner.temp }}/out/git-static-aarch64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90
+
+  git-curl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    continue-on-error: true
+    steps:
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build static git with curl
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          docker run --rm --platform linux/arm64 -e GIT_VERSION -v "$RUNNER_TEMP/out:/out" alpine:3.20 sh -eu -c '
+            set -eu
+            apk add --no-cache build-base zlib-dev zlib-static curl-dev curl-static nghttp2-dev nghttp2-static nghttp3-static brotli-dev brotli-static zstd-dev zstd-static openssl-libs-static libidn2-static libpsl-static libunistring-static curl tar gzip
+            cd /tmp
+            curl -fsSL -o git.tar.gz "https://github.com/git/git/archive/refs/tags/${GIT_VERSION}.tar.gz"
+            tar -xzf git.tar.gz
+            cd "git-${GIT_VERSION#v}"
+            curl-config --static-libs || true
+            make -j"$(nproc)" prefix=/usr NO_OPENSSL=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_ICONV=1 NO_LIBPCRE=1 NO_REGEX=NeedsStartEnd NO_EXPAT=1 NO_INSTALL_HARDLINKS=1 CC=gcc LDFLAGS="-static" CURLDIR=/usr CURL_CONFIG=/usr/bin/curl-config > /tmp/build.log 2>&1 || { grep -n "undefined reference\|error:" /tmp/build.log | tail -n 40; tail -n 20 /tmp/build.log; exit 1; }
+            make install prefix=/out/git-root NO_INSTALL_HARDLINKS=1 > /tmp/install.log 2>&1 || { tail -n 40 /tmp/install.log; exit 1; }
+            cd /out
+            tar -czf git-static-aarch64-curl.tar.gz git-root
+            rm -rf git-root
+            ls -la /out
+          '
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: git-static-aarch64-curl
+          path: ${{ runner.temp }}/out/git-static-aarch64-curl.tar.gz
           compression-level: 0
           if-no-files-found: error
           retention-days: 90
